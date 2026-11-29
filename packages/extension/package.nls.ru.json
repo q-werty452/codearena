@@ -29,5 +29,10 @@
   "command.hintLine": "Урок: подсказка ученику на этой строке",
   "color.hintBackground": "Фон строки с подсказкой учителя",
   "color.hintForeground": "Текст подсказки учителя",
-  "command.diagnose": "Проверить соединение с сервером"
+  "command.diagnose": "Проверить соединение с сервером",
+  "command.hintSubmit": "Отправить ученику",
+  "command.hintSuggestFix": "Предложить исправление…",
+  "command.suggestFix": "Урок: предложить исправление этой строки кода ученика",
+  "command.acceptFix": "Принять исправление учителя",
+  "command.dismissHint": "Отклонить подсказку учителя"
 }

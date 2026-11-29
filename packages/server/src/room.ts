@@ -10,6 +10,7 @@ import {
   type ServerMessage,
   type TeamIndex,
   type TeamMode,
+  diffText,
   watchToken,
 } from "@codearena/shared";
 import type { Env } from "./index.ts";
@@ -67,7 +68,8 @@ const PROGRESS_PERSIST_MS = 15_000;
 
 /** Что привязано к каждому WebSocket (переживает гибернацию). */
 /** watcher — «смотреть с телефона»: получает то же, что учитель, но ничего не может менять. */
-type Attachment = { role: "teacher" } | { role: "watcher" } | { role: "student"; playerId: string | null };
+/** patches — ученик умеет принимать показ файла кусочками (новые версии расширения). */
+type Attachment = { role: "teacher" } | { role: "watcher" } | { role: "student"; playerId: string | null; patches?: boolean };
 
 export class Room extends DurableObject<Env> {
   private data: RoomData | null = null;
@@ -268,10 +270,24 @@ export class Room extends DurableObject<Env> {
         return;
       }
       case "lesson_share": {
-        const version = (this.share?.version ?? 0) + 1;
+        const prev = this.share;
+        const version = (prev?.version ?? 0) + 1;
         this.share = { fileName: msg.fileName, lang: msg.lang, text: msg.text, line: msg.line, version };
-        const raw = JSON.stringify({ type: "lesson_share", ...this.share } satisfies ServerMessage);
-        for (const s of this.studentSockets()) this.sendRaw(s, raw);
+        // Тем, кто умеет, — только изменённый кусок (печать меняет пару символов, а файл — килобайты).
+        // Старым версиям и при смене файла — целиком, как раньше.
+        let full: string | null = null;
+        let patch: string | null = null;
+        if (prev && prev.fileName === msg.fileName && prev.lang === msg.lang) {
+          const p = diffText(prev.text, msg.text);
+          if (p.ins.length < msg.text.length / 2) {
+            patch = JSON.stringify({ type: "lesson_patch", fileName: msg.fileName, line: msg.line, version, base: prev.version, ...p } satisfies ServerMessage);
+          }
+        }
+        for (const s of this.studentSockets()) {
+          const a = s.deserializeAttachment() as Attachment;
+          if (patch && a.role === "student" && a.patches) this.sendRaw(s, patch);
+          else this.sendRaw(s, (full ??= JSON.stringify({ type: "lesson_share", ...this.share } satisfies ServerMessage)));
+        }
         // В хранилище — не на каждое обновление: экономим бесплатный лимит записей.
         if (Date.now() - this.sharePersistedAt > SHARE_PERSIST_MS) {
           this.sharePersistedAt = Date.now();
@@ -364,7 +380,7 @@ export class Room extends DurableObject<Env> {
       }
       // Старые сокеты этого игрока закрываем (открыл второй VS Code).
       for (const s of this.studentSockets(player.id)) if (s !== ws) s.close(4002, "replaced");
-      ws.serializeAttachment({ role: "student", playerId: player.id } satisfies Attachment);
+      ws.serializeAttachment({ role: "student", playerId: player.id, patches: msg.patches === true } satisfies Attachment);
       this.send(ws, { type: "joined", playerId: player.id, token: player.token, team: player.team });
       this.send(ws, this.lessonMe(player.id));
       if (this.share) this.send(ws, { type: "lesson_share", ...this.share });
@@ -398,6 +414,12 @@ export class Room extends DurableObject<Env> {
         this.progressPersistedAt = Date.now();
         await this.save();
       }
+      return;
+    }
+
+    // Пропустил кусок показа файла (обрыв) — файл целиком только ему.
+    if (msg.type === "lesson_resync") {
+      if (this.share) this.send(ws, { type: "lesson_share", ...this.share });
       return;
     }
 
@@ -441,7 +463,7 @@ export class Room extends DurableObject<Env> {
   private hint(ws: WebSocket, msg: Extract<ClientMessage, { type: "hint" }>): void {
     const sockets = this.studentSockets(msg.playerId);
     if (!sockets.length) return this.error(ws, "not_joined", "Ученик не в сети");
-    for (const s of sockets) this.send(s, { type: "hint", line: msg.line, text: msg.text, fileName: msg.fileName ?? "" });
+    for (const s of sockets) this.send(s, { type: "hint", line: msg.line, text: msg.text, fileName: msg.fileName ?? "", ...(msg.fix ? { fix: msg.fix } : {}) });
     this.send(ws, { type: "hint_sent", playerId: msg.playerId, line: msg.line, text: msg.text });
   }
 

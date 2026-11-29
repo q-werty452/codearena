@@ -2,7 +2,7 @@
   "name": "codearena",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "publisher": "q-werty452",
   "author": {
     "name": "q-werty452",
@@ -161,6 +161,32 @@
         "icon": "$(milestone)"
       },
       {
+        "command": "codearena.hintSubmit",
+        "title": "%command.hintSubmit%",
+        "category": "CodeArena"
+      },
+      {
+        "command": "codearena.hintSuggestFix",
+        "title": "%command.hintSuggestFix%",
+        "category": "CodeArena"
+      },
+      {
+        "command": "codearena.suggestFix",
+        "title": "%command.suggestFix%",
+        "category": "CodeArena",
+        "icon": "$(lightbulb)"
+      },
+      {
+        "command": "codearena.acceptFix",
+        "title": "%command.acceptFix%",
+        "category": "CodeArena"
+      },
+      {
+        "command": "codearena.dismissHint",
+        "title": "%command.dismissHint%",
+        "category": "CodeArena"
+      },
+      {
         "command": "codearena.hintLine",
         "title": "%command.hintLine%",
         "category": "CodeArena",
@@ -223,12 +249,12 @@
       {
         "id": "codearena.hintBackground",
         "description": "%color.hintBackground%",
-        "defaults": { "dark": "#f59e0b24", "light": "#f59e0b2e", "highContrast": "#f59e0b40", "highContrastLight": "#f59e0b40" }
+        "defaults": { "dark": "#22c55e1f", "light": "#16a34a1f", "highContrast": "#22c55e33", "highContrastLight": "#16a34a33" }
       },
       {
         "id": "codearena.hintForeground",
         "description": "%color.hintForeground%",
-        "defaults": { "dark": "#fbbf24", "light": "#b45309", "highContrast": "#fbbf24", "highContrastLight": "#92400e" }
+        "defaults": { "dark": "#4ade80", "light": "#15803d", "highContrast": "#4ade80", "highContrastLight": "#166534" }
       }
     ],
     "keybindings": [
@@ -302,14 +328,51 @@
           "group": "navigation@1"
         }
       ],
+      "comments/commentThread/context": [
+        {
+          "command": "codearena.hintSubmit",
+          "group": "inline@1",
+          "when": "commentController == codearena.hints"
+        },
+        {
+          "command": "codearena.hintSuggestFix",
+          "group": "inline@2",
+          "when": "commentController == codearena.hints"
+        }
+      ],
       "editor/context": [
         {
           "command": "codearena.hintLine",
           "when": "codearena.isTeacher && resourceScheme == codearena && resourcePath =~ /^\\/students\\//",
           "group": "navigation@0"
+        },
+        {
+          "command": "codearena.suggestFix",
+          "when": "codearena.isTeacher && resourceScheme == codearena && resourcePath =~ /^\\/students\\//",
+          "group": "navigation@1"
         }
       ],
       "commandPalette": [
+        {
+          "command": "codearena.hintSubmit",
+          "when": "false"
+        },
+        {
+          "command": "codearena.hintSuggestFix",
+          "when": "false"
+        },
+        {
+          "command": "codearena.acceptFix",
+          "when": "false"
+        },
+        {
+          "command": "codearena.dismissHint",
+          "when": "false"
+        },
+        {
+          "command": "codearena.suggestFix",
+          "when": "codearena.isTeacher && resourceScheme == codearena"
+        },
         {
           "command": "codearena.hintLine",
           "when": "codearena.isTeacher && resourceScheme == codearena"

@@ -7,3 +7,4 @@ export * from "./lesson.ts";
 export * from "./importer.ts";
 export * from "./ai.ts";
 export * from "./watch.ts";
+export * from "./textPatch.ts";

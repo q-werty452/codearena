@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { relocateHints } from "./hintTrack.ts";
+import { findFixLine, relocateHints } from "./hintTrack.ts";
 
 const h = (line: number, anchor: string) => ({ line, anchor, text: "t" });
 
@@ -19,4 +19,11 @@ describe("подсказка на строке", () => {
   it("одинаковые строки — берёт ближайшую", () => {
     expect(relocateHints([h(3, "</div>")], ["</div>", "a", "b", "x", "</div>"])[0]!.line).toBe(4);
   });
+});
+
+describe("исправление от учителя находит свою строку", () => {
+  const code = ["<html>", "  <body>", "    <p>Абзац", "  </body>"];
+  it("строка на месте", () => expect(findFixLine(code, 2, "    <p>Абзац")).toBe(2));
+  it("код сдвинулся — по тексту (отступы не важны)", () => expect(findFixLine(["<!-- новое -->", ...code], 2, "<p>Абзац")).toBe(3));
+  it("строку уже изменили — не найдена", () => expect(findFixLine(code, 2, "<p>Другое")).toBe(-1));
 });

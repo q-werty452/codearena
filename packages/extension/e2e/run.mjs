@@ -1,7 +1,7 @@
 // Сквозной тест Codewars: бот-учитель + настоящий VS Code с расширением.
 // Нужен запущенный сервер: npm run dev:server. Запуск: node e2e/run.mjs
 import { runTests } from "@vscode/test-electron";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createRequire } from "node:module";
@@ -119,7 +119,16 @@ t.on("message", (d) => {
     if (m.type === "peek_code") {
       live.peek = { name: m.name, fileName: m.fileName, hasCode: m.text.includes("<li>Два</li>") };
       // Подсказка на строке 9 («<p>Абзац</p>» у ученика).
-      if (!live.hinted) { live.hinted = true; t.send(JSON.stringify({ type: "hint", playerId: m.playerId, line: 9, text: "проверь абзац", fileName: m.fileName })); }
+      if (!live.hinted) {
+        live.hinted = true;
+        t.send(JSON.stringify({ type: "hint", playerId: m.playerId, line: 9, text: "проверь абзац", fileName: m.fileName }));
+        // По сигналу ученика — исправление строки 8 («<h1>Привет</h1>»), как её видел учитель.
+        const poll = setInterval(() => {
+          if (!existsSync(handoff + ".fixme")) return;
+          clearInterval(poll);
+          t.send(JSON.stringify({ type: "hint", playerId: m.playerId, line: 8, text: "поздоровайся с миром", fileName: m.fileName, fix: { was: "\t<h1>Привет</h1>", now: "\t<h1>Привет, мир</h1>" } }));
+        }, 200);
+      }
     }
     return;
   }
@@ -145,6 +154,10 @@ t.on("message", (d) => {
     setTimeout(() => t.send(JSON.stringify({ type: "next" })), 500); // без отсчёта
   }
   if (m.type === "flags") lastFlags = m.flags;
+  if (SCENARIO === "flaky" && m.type === "lobby" && !flakyTeacher.shared && m.players.some((p) => p.name === "E2E Student")) {
+    flakyTeacher.shared = true;
+    t.send(JSON.stringify({ type: "lesson_share", fileName: "index.html", lang: "html", text: FLAKY_SHARE("v1"), line: 0 }));
+  }
   if (SCENARIO === "flaky" && m.type === "state") flakyTeacher.answered = Math.max(flakyTeacher.answered, m.state.answered);
   if (SCENARIO === "flaky" && m.type === "lesson_state" && Object.values(m.statuses).includes("lost")) flakyTeacher.lost = true;
   if (m.type === "teacher_feed" && m.event.kind === "submission") feed.push({ correct: m.event.correct, code: m.event.code, report: m.event.report });
@@ -192,20 +205,25 @@ if (SCENARIO === "lesson") {
   })();
 }
 // livestudent: снимок окна VS Code ученика с подсказкой учителя (по сигналу из suite.cjs).
-if (SCENARIO === "livestudent") {
+if (SCENARIO === "livestudent" || SCENARIO === "liveteacher") {
   const { existsSync } = await import("node:fs");
   void (async () => {
+   // Снимков может быть несколько: имя файла — в содержимом сигнала.
+   for (;;) {
     while (!existsSync(handoff + ".shot")) await new Promise((r) => setTimeout(r, 300));
+    const shotName = (readFileSync(handoff + ".shot", "utf8").trim().endsWith(".png") ? readFileSync(handoff + ".shot", "utf8").trim() : null);
+    (await import("node:fs")).rmSync(handoff + ".shot");
     try {
       const targets = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json();
       const page = targets.find((t) => t.type === "page" && /workbench/.test(t.url));
       const cdp = new WebSocket(page.webSocketDebuggerUrl, { perMessageDeflate: false });
       await new Promise((r) => cdp.on("open", r));
       const shotData = await new Promise((r) => { cdp.on("message", (d) => { const m = JSON.parse(d); if (m.id === 1) r(m.result?.data); }); cdp.send(JSON.stringify({ id: 1, method: "Page.captureScreenshot", params: { format: "png" } })); });
-      if (shotData) writeFileSync(join(SHOTS, "student-hint.png"), Buffer.from(shotData, "base64"));
+      if (shotData) writeFileSync(join(SHOTS, shotName ?? (SCENARIO === "liveteacher" ? "teacher-comment.png" : "student-hint.png")), Buffer.from(shotData, "base64"));
       cdp.close();
     } catch (e) { console.log("student screenshot failed:", e.message); }
     writeFileSync(handoff + ".shot.done", "x");
+   }
   })();
 }
 // liveteacher: комнату создаёт VS Code, бот-ученик подключается по коду из handoff-файла.
@@ -226,8 +244,8 @@ if (SCENARIO === "liveteacher") {
         if (!live.checkpoint) live.checkpoint = { n: m.checkpoint, fileName: m.fileName, sameAsShare: m.code === live.shareTexts.at(-1) };
         bot.send(JSON.stringify({ type: "progress", checkpoint: m.checkpoint, percent: 40 }));
       }
-      if (m.type === "peek_request") bot.send(JSON.stringify({ type: "peek_reply", fileName: "index.html", text: "<p>BOT CODE</p>" }));
-      if (m.type === "hint") live.hint = { line: m.line, text: m.text, fileName: m.fileName };
+      if (m.type === "peek_request") bot.send(JSON.stringify({ type: "peek_reply", fileName: "index.html", text: "<!doctype html>\n<html>\n<body>\n  <p>BOT CODE\n  <ul>\n    <li>Один</li>\n  </ul>\n</body>\n</html>\n" }));
+      if (m.type === "hint") (live.hints ??= []).push({ line: m.line, text: m.text, fix: m.fix }), (live.hint ??= { line: m.line, text: m.text, fileName: m.fileName });
     });
   }, 200);
 }
@@ -258,7 +276,8 @@ if (SCENARIO === "teacherbug") {
 }
 // flaky: «Wi-Fi» между учеником и сервером — TCP-прокси, который умеет рвать связь (drop)
 // и замораживать её (freeze: соединение открыто, а данные не идут). Управление — файлами из suite.cjs.
-const flakyTeacher = { answered: 0, lost: false };
+const flakyTeacher = { answered: 0, lost: false, shared: false, bytesDown: 0, v3Bytes: -1 };
+const FLAKY_SHARE = (mark) => "<!doctype html>\n<html>\n<body>\n" + "  <p>строка</p>\n".repeat(150) + `  <!-- ${mark} -->\n</body>\n</html>\n`;
 let serverForStudent = server;
 if (SCENARIO === "flaky") {
   const net = await import("node:net");
@@ -272,7 +291,7 @@ if (SCENARIO === "flaky") {
     pairs.add(pair);
     // В заморозке данные молча копятся, а не идут — как на зависшем Wi-Fi.
     client.on("data", (d) => mode === "pass" && upstream.write(d));
-    upstream.on("data", (d) => mode === "pass" && client.write(d));
+    upstream.on("data", (d) => { if (mode === "pass") { flakyTeacher.bytesDown += d.length; client.write(d); } });
     const end = () => { pairs.delete(pair); client.destroy(); upstream.destroy(); };
     client.on("error", end); upstream.on("error", end); client.on("close", end); upstream.on("close", end);
   });
@@ -287,7 +306,15 @@ if (SCENARIO === "flaky") {
       console.log("[wifi] " + next);
       if (next === "drop") {
         for (const p of pairs) { p.client.destroy(); p.upstream.destroy(); }
+        // Учитель правит показанный файл, пока у ученика нет связи…
+        setTimeout(() => t.send(JSON.stringify({ type: "lesson_share", fileName: "index.html", lang: "html", text: FLAKY_SHARE("v2"), line: 5 })), 500);
         setTimeout(() => { mode = "pass"; console.log("[wifi] back"); }, 3000);
+        // …и ещё раз после переподключения: эта правка придёт кусочком к версии v2.
+        setTimeout(() => {
+          const before = flakyTeacher.bytesDown;
+          t.send(JSON.stringify({ type: "lesson_share", fileName: "index.html", lang: "html", text: FLAKY_SHARE("v3"), line: 6 }));
+          setTimeout(() => { flakyTeacher.v3Bytes = flakyTeacher.bytesDown - before; }, 1500);
+        }, 7000);
       }
     }
   }, 100).unref();
@@ -304,7 +331,7 @@ try {
     vscodeExecutablePath: process.env.VSCODE_PATH ?? "/usr/share/code/code",
     extensionDevelopmentPath: resolve(here, ".."),
     extensionTestsPath: resolve(here, "suite.cjs"),
-    launchArgs: [...(LIVE ? [wsDir] : []), ...(SCENARIO === "teacherui" || SCENARIO === "lesson" || SCENARIO === "livestudent" ? [`--remote-debugging-port=${debugPort}`] : []), "--user-data-dir", join(tmp, "user"), "--extensions-dir", join(tmp, "ext"), "--disable-workspace-trust", "--skip-welcome", "--skip-release-notes", "--disable-extensions"],
+    launchArgs: [...(LIVE ? [wsDir] : []), ...(SCENARIO === "teacherui" || SCENARIO === "lesson" || SCENARIO === "livestudent" || SCENARIO === "liveteacher" ? [`--remote-debugging-port=${debugPort}`] : []), "--user-data-dir", join(tmp, "user"), "--extensions-dir", join(tmp, "ext"), "--disable-workspace-trust", "--skip-welcome", "--skip-release-notes", "--disable-extensions"],
     extensionTestsEnv: { CODEARENA_E2E_TMP: tmp, CODEARENA_E2E_FIXTURES: resolve(here, "..", "src", "__fixtures__"), CODEARENA_E2E_CODE: code, CODEARENA_E2E_OUT: out, CODEARENA_E2E_SCENARIO: SCENARIO, CODEARENA_E2E_HANDOFF: handoff },
   });
 } catch {
@@ -321,7 +348,9 @@ if (SCENARIO === "livestudent") {
   console.log(`bot student got ${live.shares} lesson_share message(s) for 10 keystrokes; last has all edits: ${last.includes("<!-- 0123456789 -->")}; checkpoint: ${JSON.stringify(live.checkpoint)}; share stopped: ${live.off}`);
   liveOk = live.shares >= 2 && live.shares <= 6 && last.includes("<!-- 0123456789 -->") && live.checkpoint?.n === 1 && live.checkpoint.sameAsShare && live.off &&
     live.hint?.line === 1 && live.hint.text === "закрой тег <p>" && live.hint.fileName === "index.html";
-  console.log("bot student got hint:", JSON.stringify(live.hint), "| checkpoints:", JSON.stringify(live.checkpoints));
+  console.log("bot student got hint:", JSON.stringify(live.hint), "| all hints:", JSON.stringify(live.hints), "| checkpoints:", JSON.stringify(live.checkpoints));
+  if (!live.hints?.some((h) => h.line === 3 && h.text === "тут не закрыт тег")) { console.log("hint from the comment «+»: FAILED"); liveOk = false; }
+  if (!live.hints?.some((h) => h.line === 4 && h.fix?.now === "  <p>BOT CODE</p>")) { console.log("suggested fix: FAILED"); liveOk = false; }
   // Второй чекпоинт — из панели, без показа файла: эталон всё равно index.html, не пустой.
   const cp2 = live.checkpoints?.[1];
   if (!(cp2?.n === 2 && cp2.fileName === "index.html" && cp2.len > 50)) { console.log("checkpoint from the panel without sharing: FAILED"); liveOk = false; }
@@ -352,8 +381,9 @@ if (SCENARIO === "livestudent") {
   console.log("gemini calls:", gemini.calls.map((c) => `${c.path} (key ${c.key})`).join(", "), "| key in URL:", gemini.keyInUrl);
   liveOk = !gemini.keyInUrl && gemini.calls.some((c) => c.path.includes("gemini-3.6-flash:generateContent"));
 } else if (SCENARIO === "flaky") {
-  console.log("teacher saw answered:", flakyTeacher.answered, "| status lost after the freeze:", flakyTeacher.lost);
-  liveOk = flakyTeacher.answered === 1 && flakyTeacher.lost;
+  console.log("teacher saw answered:", flakyTeacher.answered, "| status lost after the freeze:", flakyTeacher.lost,
+    "| bytes to the student for one edit of a", FLAKY_SHARE("v3").length, "char file:", flakyTeacher.v3Bytes);
+  liveOk = flakyTeacher.answered === 1 && flakyTeacher.lost && flakyTeacher.v3Bytes > 0 && flakyTeacher.v3Bytes < 600;
 } else if (SCENARIO === "lesson") {
   console.log("teacher saw:", teacherSaw.join(", "));
   console.log((hoverResult?.results ?? ["hover driver did not run"]).map((r) => "  ▸ " + r).join("\n"));
@@ -363,7 +393,7 @@ else if (SCENARIO === "anticheat") console.log("teacher saw flags:", JSON.string
 else console.log("teacher saw:", feed.map((f) => `${f.correct ? "✓" : "✗"} ${f.report?.passed}/${f.report?.total}`).join(", "));
 t.close();
 // VS Code оставляет «dconf watch» с унаследованным портом отладки — убираем только его.
-if (SCENARIO === "teacherui" || SCENARIO === "lesson" || SCENARIO === "livestudent") {
+if (SCENARIO === "teacherui" || SCENARIO === "lesson" || SCENARIO === "livestudent" || SCENARIO === "liveteacher") {
   const { execSync } = await import("node:child_process");
   try {
     for (const m of execSync("ss -ltnp", { encoding: "utf8" }).matchAll(new RegExp(`:${debugPort}\\s.*"dconf",pid=(\\d+)`, "g"))) {

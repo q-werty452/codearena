@@ -114,6 +114,7 @@ async function liveStudentScenario(session, step, api) {
   await sleep(600);
   fs.writeFileSync(process.env.CODEARENA_E2E_HANDOFF + ".shot", "go");
   await waitFor("student screenshot", () => fs.existsSync(process.env.CODEARENA_E2E_HANDOFF + ".shot.done"), 15000);
+  fs.rmSync(process.env.CODEARENA_E2E_HANDOFF + ".shot.done");
   // Выше вставили строку — подсказка едет вместе со своей строкой.
   await ed.edit((b) => b.insert(new vscode.Position(0, 0), "<!-- мой комментарий -->\n"));
   await waitFor("hint moved to line 10", () => api.hints.list().some((h) => h.line === 10), 5000);
@@ -122,6 +123,20 @@ async function liveStudentScenario(session, step, api) {
   await ed.edit((b) => b.replace(doc.lineAt(9).range, "\t<p>Абзац исправлен</p>"));
   await waitFor("hint gone", () => api.hints.list().length === 0, 5000);
   step("student fixed the line → hint gone");
+  // Исправление от учителя к строке «<h1>Привет</h1>» (у ученика она уже сдвинулась на строку ниже).
+  fs.writeFileSync(process.env.CODEARENA_E2E_HANDOFF + ".fixme", "x");
+  const fh = await waitFor("teacher's fix", () => api.hints.list().find((h) => h.fix), 10000);
+  step("teacher's fix arrived on line " + fh.line + " (teacher pointed at 8): " + JSON.stringify(fh.fix));
+  if (doc.lineAt(fh.line - 1).text !== "\t<h1>Привет</h1>") throw new Error("fix attached to the wrong line");
+  await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.One, preserveFocus: false });
+  await sleep(1500);
+  fs.writeFileSync(process.env.CODEARENA_E2E_HANDOFF + ".shot", "student-fix.png");
+  await waitFor("fix screenshot", () => fs.existsSync(process.env.CODEARENA_E2E_HANDOFF + ".shot.done"), 15000);
+  fs.rmSync(process.env.CODEARENA_E2E_HANDOFF + ".shot.done");
+  const ok = await vscode.commands.executeCommand("codearena.acceptFix", { uri: fh.uri, line: fh.line });
+  await waitFor("line replaced", () => doc.lineAt(fh.line - 1).text === "\t<h1>Привет, мир</h1>", 5000);
+  await waitFor("fix hint gone", () => api.hints.list().length === 0, 5000);
+  step("student accepted → line replaced, hint gone (" + ok + ")");
 }
 
 // Слабый Wi-Fi: ответ в момент обрыва не теряется; «зависшее» соединение замечается само.
@@ -135,6 +150,12 @@ async function flakyScenario(session, step) {
   step("answered while offline (status: " + session.snapshot.status + ")");
   await waitFor("answer delivered after reconnect", () => session.snapshot.status === "online" && session.snapshot.game?.myAnswer === 0, 30000);
   step("Wi-Fi back → reconnected, the answer reached the server");
+  // Показанный файл учителя: правка во время обрыва + правка кусочком после — у ученика ровно последняя версия.
+  const shownText = async () => (await vscode.workspace.openTextDocument(vscode.Uri.parse("codearena:/teacher/index.html")).then((d) => d.getText(), () => ""));
+  await waitFor("teacher file v3 after the gap", async () => (await shownText()).includes("<!-- v3 -->"), 20000);
+  const shown = await shownText();
+  step("teacher's file after the gap: v3, " + shown.split("\n").length + " lines, no leftovers of v1/v2: " + !/v1|v2/.test(shown));
+  if (/v1 -->|v2 -->/.test(shown) || !shown.endsWith("</html>\n")) throw new Error("shown file diverged");
 
   // Зависшее соединение: открыто, но данные не идут.
   await sleep(500);
@@ -178,7 +199,7 @@ async function teacherBugScenario(session, step) {
   await sleep(500);
 }
 
-async function liveTeacherScenario(session, step) {
+async function liveTeacherScenario(session, step, api) {
   await session.createRoom();
   await waitFor("room", () => session.snapshot.code && session.snapshot.status === "online");
   fs.writeFileSync(process.env.CODEARENA_E2E_HANDOFF, session.snapshot.code);
@@ -224,6 +245,17 @@ async function liveTeacherScenario(session, step) {
   const lensTitle = (lenses ?? []).map((l) => l.command?.title ?? "").join(" ");
   step("hover on student's line: " + /Hint on line 1|Подсказать на строке 1/.test(hoverText) + "; lens: " + JSON.stringify(lensTitle.slice(0, 40)));
   if (!/codearena\.hintLine/.test(hoverText) || !/Bot/.test(lensTitle)) throw new Error("hint affordances missing");
+  // «+» у строки 3 → поле под строкой → «Отправить ученику» (комментарии VS Code).
+  const thread = api.hints.testComment(peek.document.uri.toString(), 3, "тут не закрыт тег");
+  step("comment thread on line 3: " + thread.comments.length + " comment, label «" + thread.label + "»");
+  // «Предложить исправление» строки 4 («  <p>BOT CODE» → с закрытым тегом).
+  const fix = await vscode.commands.executeCommand("codearena.suggestFix", { uri: peek.document.uri.toString(), line: 4, now: "  <p>BOT CODE</p>", text: "закрой тег p" });
+  step("fix suggested for line 4: " + JSON.stringify(fix));
+  if (!fix || fix.was !== "  <p>BOT CODE") throw new Error("fix not sent");
+  if (thread.comments.length !== 1) throw new Error("comment not added");
+  await sleep(1200);
+  fs.writeFileSync(process.env.CODEARENA_E2E_HANDOFF + ".shot", "go");
+  await waitFor("teacher screenshot", () => fs.existsSync(process.env.CODEARENA_E2E_HANDOFF + ".shot.done"), 15000);
 
   await vscode.commands.executeCommand("codearena.stopShare");
   await waitFor("share off", () => !session.snapshot.lesson.share);
@@ -323,7 +355,7 @@ exports.run = async function run() {
       return;
     }
     if (SCENARIO === "liveteacher") {
-      await liveTeacherScenario(session, step);
+      await liveTeacherScenario(session, step, api);
       fs.writeFileSync(out, JSON.stringify({ ok: true, log }, null, 2));
       return;
     }

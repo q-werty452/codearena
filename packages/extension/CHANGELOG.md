@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.3
+
+- **Suggest a fix**: in a student's code, next to «Send to the student» there is **«Suggest a fix…»** — a box opens
+  with the student's line, you correct it and send. The student sees the line highlighted with «✓ Accept the teacher's
+  fix» / «✕ Dismiss» above it and «before → after» on hover; accepting replaces the line. If the student's code moved,
+  the fix finds its line by text; if the line was already changed, nothing is overwritten. In games: «Fix the line»
+  under a line of a student's code.
+- **Hints look calmer**: a green line with a pencil icon by the line number instead of the yellow speech bubble emoji,
+  in VS Code, in games and on the phone.
+- **Write a hint right next to a student's line in VS Code**: open a student's code, hover a line and click the «+»
+  by its number — a box opens under the line, type and press «Send to the student». The student sees it on that line
+  in their editor. Sent hints stay under the line and in the Comments panel. (Typing into the student's file itself
+  is still impossible on purpose — the student fixes the code.)
+- **Showing your file uses far less Wi-Fi**: while you type, students get only the changed piece instead of the
+  whole file 2–3 times a second (one edit of a 2.5 KB file: 49 bytes instead of 2.5 KB; for a class of 30 that is
+  tens of times less traffic). A student who missed a piece during a Wi-Fi blink gets the whole file again
+  automatically. Students on older versions still get the whole file, so nobody has to update at the same time.
+  Needs the updated server.
+
 ## 0.4.2
 
 - **Steadier on weak Wi-Fi**:

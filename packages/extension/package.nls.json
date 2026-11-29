@@ -29,5 +29,10 @@
   "command.hintLine": "Lesson: hint for the student on this line",
   "color.hintBackground": "Background of a line with the teacher's hint",
   "color.hintForeground": "Text of the teacher's hint",
-  "command.diagnose": "Check the connection to the server"
+  "command.diagnose": "Check the connection to the server",
+  "command.hintSubmit": "Send to the student",
+  "command.hintSuggestFix": "Suggest a fix…",
+  "command.suggestFix": "Lesson: suggest a fix for this line of the student's code",
+  "command.acceptFix": "Accept the teacher's fix",
+  "command.dismissHint": "Dismiss the teacher's hint"
 }

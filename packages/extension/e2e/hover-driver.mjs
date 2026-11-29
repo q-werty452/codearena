@@ -55,9 +55,18 @@ export async function hoverBar(port, { click = null, shot = null, openSidebar = 
     }
     if (click) {
       // Ведём мышь внутрь окошка (оно не должно закрыться) и жмём ссылку.
-      const a = await ev(`(() => { const h = [...document.querySelectorAll('.monaco-hover')].find((x) => x.offsetParent !== null && x.innerText.includes('CodeArena'));
+      const findLink = () => ev(`(() => { const h = [...document.querySelectorAll('.monaco-hover')].find((x) => x.offsetParent !== null && x.innerText.includes('CodeArena'));
         const a = h && [...h.querySelectorAll('a')].find((x) => (x.getAttribute('data-href') || x.getAttribute('href') || '').includes(${JSON.stringify(click)}));
         if (!a) return null; const r = a.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, text: a.innerText }; })()`);
+      // Окошко могло закрыться до клика (снимок, задержка) — навести мышь заново, до трёх раз.
+      let a = await findLink();
+      for (let k = 0; k < 3 && !a; k++) {
+        await mouse("mouseMoved", item.x - 30, item.y - 200);
+        await sleep(300);
+        await mouse("mouseMoved", item.x, item.y);
+        await sleep(1200);
+        a = await findLink();
+      }
       if (!a) return { ok: false, results: [...results, "link " + click + " not found"] };
       await mouse("mouseMoved", item.x, (item.y + a.y) / 2);
       await sleep(100);

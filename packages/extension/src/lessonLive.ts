@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import { basename } from "node:path";
-import { lessonProgress, type ServerMessage } from "@codearena/shared";
+import { applyPatch, lessonProgress, type ServerMessage } from "@codearena/shared";
 import { LessonFs } from "./lessonFs.ts";
 import type { Session } from "./session.ts";
 
@@ -47,6 +47,10 @@ export class LessonLive implements vscode.Disposable {
 
   // Ученик
   private teacherUri: vscode.Uri | null = null;
+  /** Текст и версия показанного файла учителя — к ним применяются куски (lesson_patch). */
+  private teacherText = "";
+  private teacherVersion = -1;
+  private resyncAsked = -1;
   private openedTeacherOnce = false;
   private refCode: string | null = null;
   private refFile = "";
@@ -143,15 +147,36 @@ export class LessonLive implements vscode.Disposable {
   /* ─────────────── Ученик ─────────────── */
 
   private onServer(msg: ServerMessage): void {
+    if (msg.type === "lesson_patch" && this.role === "student") {
+      const next = msg.base === this.teacherVersion && this.teacherUri?.path === `/teacher/${msg.fileName}` ? applyPatch(this.teacherText, msg) : null;
+      if (next === null) {
+        // Пропустили кусок (обрыв) — попросить файл целиком, один раз на версию.
+        if (this.resyncAsked !== msg.version) {
+          this.resyncAsked = msg.version;
+          this.session.send({ type: "lesson_resync" });
+        }
+        return;
+      }
+      this.teacherText = next;
+      this.teacherVersion = msg.version;
+      this.fs.set(this.teacherUri!, next);
+      if (this.session.snapshot.lesson.follow) this.follow(msg.line);
+      return;
+    }
     if (msg.type === "lesson_share" && this.role === "student") {
       this.teacherUri = LessonFs.uri(`/teacher/${msg.fileName}`);
+      this.teacherText = msg.text;
+      this.teacherVersion = msg.version;
       this.fs.set(this.teacherUri, msg.text);
       if (!this.openedTeacherOnce) {
         this.openedTeacherOnce = true;
         void this.openTeacher(true);
       } else if (this.session.snapshot.lesson.follow) this.follow(msg.line);
     }
-    if (msg.type === "lesson_share_off") this.openedTeacherOnce = false;
+    if (msg.type === "lesson_share_off") {
+      this.openedTeacherOnce = false;
+      this.teacherVersion = -1;
+    }
     if (msg.type === "checkpoint" && this.role === "student") {
       this.refCode = msg.code;
       this.refFile = msg.fileName;

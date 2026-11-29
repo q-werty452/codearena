@@ -232,7 +232,7 @@ export class Session implements vscode.Disposable {
       if (ws !== this.ws) return;
       this.retry = 0;
       if (this.state.role === "student") {
-        ws.send(JSON.stringify({ type: "join", name: this.pendingName ?? this.state.savedName, token: this.token ?? undefined }));
+        ws.send(JSON.stringify({ type: "join", name: this.pendingName ?? this.state.savedName, token: this.token ?? undefined, patches: true }));
       } else {
         this.set({ status: "online" });
       }
@@ -353,6 +353,7 @@ export class Session implements vscode.Disposable {
         break;
       }
       case "lesson_share":
+      case "lesson_patch":
         this.patchLesson({ share: { fileName: msg.fileName, line: msg.line, version: msg.version } });
         break;
       case "lesson_share_off":

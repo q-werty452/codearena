@@ -86,7 +86,8 @@ export type TestReport = z.infer<typeof TestReport>;
 /* ───────────────────────── Клиент → сервер ───────────────────────── */
 
 export const ClientMessage = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("join"), name: PlayerName, token: z.string().optional() }),
+  /** patches: клиент умеет принимать показ файла кусочками (lesson_patch). Старые клиенты не шлют — им файл целиком. */
+  z.object({ type: z.literal("join"), name: PlayerName, token: z.string().optional(), patches: z.boolean().optional() }),
   z.object({
     type: z.literal("set_teams"),
     mode: TeamMode,
@@ -127,6 +128,8 @@ export const ClientMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("checkpoint_set"), code: z.string().max(100_000).optional(), fileName: z.string().max(200).optional() }),
   /** Учитель: текущий код показываемого файла (пачкой раз в 300–500 мс) и строка курсора. */
   z.object({ type: z.literal("lesson_share"), fileName: z.string().max(200), lang: z.string().max(40), text: z.string().max(100_000), line: z.number().int().min(0) }),
+  /** Ученик пропустил кусок показа файла — прислать файл целиком. */
+  z.object({ type: z.literal("lesson_resync") }),
   z.object({ type: z.literal("lesson_share_stop") }),
   /** Ученик: процент по текущему чекпоинту (не чаще раза в 2 с, только при изменении). */
   z.object({ type: z.literal("progress"), checkpoint: z.number().int(), percent: z.number().min(0).max(100) }),
@@ -139,6 +142,8 @@ export const ClientMessage = z.discriminatedUnion("type", [
     line: z.number().int().min(1).max(100_000),
     text: z.string().trim().min(1).max(300),
     fileName: z.string().max(200).optional(),
+    /** «Предложить исправление»: строка, какой её видел учитель (was), и какой она должна стать (now). */
+    fix: z.object({ was: z.string().max(2000), now: z.string().max(2000) }).optional(),
   }),
   /** Ученик: ответ на просьбу учителя посмотреть код. */
   z.object({ type: z.literal("peek_reply"), fileName: z.string().max(200), text: z.string().max(100_000) }),
@@ -273,13 +278,30 @@ export const ServerMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("lesson_me"), checkpoint: z.number().int(), status: LessonStatus, confused: z.boolean() }),
   /** Ученикам: код учителя (показываемый файл). */
   z.object({ type: z.literal("lesson_share"), fileName: z.string(), lang: z.string(), text: z.string(), line: z.number().int(), version: z.number().int() }),
+  /** Показ файла кусочком: правка к версии base → version. Не совпала base — ученик просит lesson_resync. */
+  z.object({
+    type: z.literal("lesson_patch"),
+    fileName: z.string(),
+    line: z.number().int(),
+    version: z.number().int(),
+    base: z.number().int(),
+    at: z.number().int().min(0),
+    del: z.number().int().min(0),
+    ins: z.string(),
+  }),
   z.object({ type: z.literal("lesson_share_off") }),
   /** Ученикам: эталон текущего чекпоинта — с ним сравнивается файл урока. */
   z.object({ type: z.literal("checkpoint"), checkpoint: z.number().int(), fileName: z.string(), code: z.string() }),
   /** Ученику: учитель просит показать код. */
   z.object({ type: z.literal("peek_request") }),
   /** Ученику: подсказка учителя на строке (номер с 1). */
-  z.object({ type: z.literal("hint"), line: z.number().int(), text: z.string(), fileName: z.string().default("") }),
+  z.object({
+    type: z.literal("hint"),
+    line: z.number().int(),
+    text: z.string(),
+    fileName: z.string().default(""),
+    fix: z.object({ was: z.string(), now: z.string() }).optional(),
+  }),
   /** Тому, кто отправил подсказку: дошла до ученика. */
   z.object({ type: z.literal("hint_sent"), playerId: z.string(), line: z.number().int(), text: z.string() }),
   /** Учителю: код ученика. */

@@ -1,6 +1,6 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { watchToken, type CreateRoomResponse, type ServerMessage } from "@codearena/shared";
+import { applyPatch, watchToken, type CreateRoomResponse, type ServerMessage } from "@codearena/shared";
 
 let ipCounter = 0;
 async function createRoom(): Promise<CreateRoomResponse> {
@@ -414,6 +414,10 @@ describe("смотреть с телефона", () => {
     t.send({ type: "hint", playerId: ja.playerId, line: 1, text: "добавь doctype" });
     expect(await a.next("hint")).toMatchObject({ line: 1, text: "добавь doctype", fileName: "" });
     await t.next("hint_sent");
+    // «Предложить исправление» — строка «было/стало» доходит до ученика.
+    t.send({ type: "hint", playerId: ja.playerId, line: 2, text: "закрой тег", fix: { was: "  <p>Абзац", now: "  <p>Абзац</p>" } });
+    expect(await a.next("hint")).toMatchObject({ line: 2, fix: { was: "  <p>Абзац", now: "  <p>Абзац</p>" } });
+    await t.next("hint_sent");
     // Ученик подсказки другим не шлёт; пустая подсказка и строка 0 — не проходят.
     a.send({ type: "hint", playerId: ja.playerId, line: 1, text: "x" });
     expect((await a.next("error")).code).toBe("not_teacher");
@@ -436,5 +440,41 @@ describe("смотреть с телефона", () => {
     expect((await w.next("state")).state.game).toBe("quiz");
     t.send({ type: "end_game" });
     await w.next("game_over");
+  });
+});
+
+describe("показ файла кусочками", () => {
+  it("новому ученику — кусок, старому — файл целиком; пропуск — файл по запросу", async () => {
+    const { code, teacherToken } = await createRoom();
+    const t = await connect(code, teacherToken);
+    await t.next("lobby");
+    const v1 = "<!doctype html>\n<html>\n<body>\n" + "  <p>строка</p>\n".repeat(200) + "</body>\n</html>\n";
+    t.send({ type: "lesson_share", fileName: "index.html", lang: "html", text: v1, line: 3 });
+
+    const modern = await connect(code);
+    modern.send({ type: "join", name: "Новый", patches: true });
+    await modern.next("joined");
+    expect((await modern.next("lesson_share")).text).toBe(v1);
+    const old = await connect(code);
+    old.send({ type: "join", name: "Старый" });
+    await old.next("joined");
+    await old.next("lesson_share");
+
+    // Учитель дописал один тег.
+    const v2 = v1.replace("<body>\n", "<body>\n  <h1>Привет</h1>\n");
+    t.send({ type: "lesson_share", fileName: "index.html", lang: "html", text: v2, line: 4 });
+    const p = await modern.next("lesson_patch");
+    expect(p).toMatchObject({ base: 1, version: 2, line: 4, fileName: "index.html" });
+    expect(applyPatch(v1, p)).toBe(v2);
+    expect(JSON.stringify(p).length).toBeLessThan(200); // а файл — несколько килобайт
+    expect((await old.next("lesson_share", (m) => m.version === 2)).text).toBe(v2);
+
+    // Пропустил кусок — просит файл целиком.
+    modern.send({ type: "lesson_resync" });
+    expect((await modern.next("lesson_share")).text).toBe(v2);
+
+    // Другой файл — целиком и новым.
+    t.send({ type: "lesson_share", fileName: "style.css", lang: "css", text: "p { color: red; }", line: 0 });
+    expect((await modern.next("lesson_share")).fileName).toBe("style.css");
   });
 });

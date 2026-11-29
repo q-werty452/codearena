@@ -125,7 +125,7 @@ try {
   const nu = students["Нурай А."];
   for (let i = 0; i < 50 && !nu.hint; i++) await sleep(100);
   check("hint: student got it on line 4", nu.hint?.line === 4 && nu.hint.text === "Закрой тег h1 и проверь отступ" && nu.hint.fileName === "index.html", JSON.stringify(nu.hint));
-  check("hint: «sent» toast and the hint under the line", !!(await waitText(/Подсказка отправлена[\s\S]*|💬 Закрой тег h1/)) && !!(await waitText(/💬 Закрой тег h1 и проверь отступ/)));
+  check("hint: «sent» toast and the hint under the line", !!(await waitText(/Подсказка отправлена/)) && !!(await waitText(/<h1>Привет от Нурай<\/h1>\s*Закрой тег h1 и проверь отступ/)) && !!(await send("Runtime.evaluate", { expression: "!!document.querySelector('.code .hint svg')", returnByValue: true })).result?.result?.value);
   await shot("watch-hint-sent.png");
   await send("Runtime.evaluate", { expression: "history.back()" });
   check("code: back → the list", !!(await waitText(/из 4\s*написали/)));

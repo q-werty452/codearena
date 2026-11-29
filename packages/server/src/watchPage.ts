@@ -98,8 +98,9 @@ export function watchPage(code: string): Response {
   .wait { color:var(--muted); text-align:center; padding:40px 12px; }
   .code.tap div { cursor:pointer; }
   .code.tap div:active { background:color-mix(in srgb, var(--accent) 14%, transparent); }
-  .code div.hinted { background:color-mix(in srgb, var(--warn) 14%, transparent); }
-  .code .hint { white-space:normal; font:600 14px/1.35 system-ui, sans-serif; color:var(--warn); padding:2px 14px 8px 52px; cursor:default; }
+  .code div.hinted { background:color-mix(in srgb, var(--ok) 14%, transparent); }
+  .code .hint { white-space:normal; font:600 14px/1.35 system-ui, sans-serif; color:var(--ok); padding:2px 14px 8px 52px; cursor:default; display:flex; gap:6px; align-items:flex-start; }
+  .code .hint svg { flex:none; margin-top:1px; }
   .code .hint::before { content:none; counter-increment:none; }
   .sheet-bg { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:10; display:flex; align-items:flex-end; }
   .sheet { width:100%; max-width:560px; margin:0 auto; background:var(--card); border-radius:20px 20px 0 0; border:1px solid var(--line);
@@ -163,6 +164,7 @@ export function watchPage(code: string): Response {
 
   const token = new URLSearchParams(location.hash.slice(1)).get("t") || "";
   const app = document.getElementById("app");
+  const PENCIL = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.38 3.62a1 1 0 0 1 3 3L7.37 18.64a2 2 0 0 1-.86.5l-2.87.84a.5.5 0 0 1-.62-.62l.84-2.87a2 2 0 0 1 .5-.86z"/></svg>';
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
   const S = { live: false, ended: null, players: [], teams: [], statuses: {}, progress: {}, confused: 0,
@@ -236,7 +238,7 @@ export function watchPage(code: string): Response {
     return '<div class="code' + (tap ? " tap" : "") + '">' + String(text).replace(/\\n$/, "").split("\\n").map((l, i) => {
       const n = i + 1;
       const h = hints[n];
-      return '<div data-n="' + n + '"' + (h ? ' class="hinted"' : "") + ">" + (esc(l) || " ") + "</div>" + (h ? '<div class="hint">💬 ' + esc(h) + "</div>" : "");
+      return '<div data-n="' + n + '"' + (h ? ' class="hinted"' : "") + ">" + (esc(l) || " ") + "</div>" + (h ? '<div class="hint">' + PENCIL + "<span>" + esc(h) + "</span></div>" : "");
     }).join("") + "</div>";
   }
 
