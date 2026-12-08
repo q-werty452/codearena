@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.4
+
+- Author line on the start screen: Ahmed Kadyrov, Innovative College of IT and Business student.
+
 ## 0.4.3
 
 - **Suggest a fix**: in a student's code, next to «Send to the student» there is **«Suggest a fix…»** — a box opens
