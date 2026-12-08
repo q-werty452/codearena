@@ -4,7 +4,7 @@
 
 Open source (MIT), zero cost: students' code runs on their own machines, the game server runs on Cloudflare's free plan.
 
-Made by [**q-werty452**](https://github.com/q-werty452).
+Made by **Ahmed Kadyrov** ([q-werty452](https://github.com/q-werty452)), a student of the College of Information Technology.
 
 ![Lesson mode](docs/images/lesson.png)
 
@@ -127,4 +127,4 @@ Then set **CodeArena: Server Url** (`codearena.serverUrl`) in VS Code to your wo
 
 ## License
 
-[MIT](LICENSE) © q-werty452
+[MIT](LICENSE) © 2026 Ahmed Kadyrov ([q-werty452](https://github.com/q-werty452))

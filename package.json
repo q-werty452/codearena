@@ -2,7 +2,7 @@
   "name": "codearena-monorepo",
   "private": true,
   "description": "Kahoot + Codewars inside VS Code: classroom coding games",
-  "author": "q-werty452 (https://github.com/q-werty452)",
+  "author": "Ahmed Kadyrov (https://github.com/q-werty452)",
   "license": "MIT",
   "workspaces": [
     "packages/shared",

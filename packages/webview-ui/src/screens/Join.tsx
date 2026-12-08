@@ -6,6 +6,7 @@ import { CodeCells } from "../ui/CodeCells.tsx";
 import { Field } from "../ui/Input.tsx";
 import { Logo } from "../ui/Controls.tsx";
 import { useT } from "../lib/i18n.ts";
+import { ExternalA } from "../ui/ExternalA.tsx";
 import { host } from "../lib/session.ts";
 
 export interface JoinProps {
@@ -114,6 +115,10 @@ export function JoinScreen({ initialCode = "", initialName = "", busy, codeError
         <GraduationCap size={14} className="mr-1.5 inline-block align-[-2px]" />
         {t("join.teacher")}
       </button>
+
+      <ExternalA href="https://github.com/q-werty452" className="mx-auto text-center text-[11px] text-muted/70 hover:text-muted">
+        {t("app.author")}
+      </ExternalA>
     </motion.form>
   );
 }
