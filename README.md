@@ -4,7 +4,7 @@
 
 Open source (MIT), zero cost: students' code runs on their own machines, the game server runs on Cloudflare's free plan.
 
-Made by **Ahmed Kadyrov** ([q-werty452](https://github.com/q-werty452)), a student of the College of Information Technology.
+Made by **Ahmed Kadyrov** ([q-werty452](https://github.com/q-werty452)), a student of the College of Information Technology and Business.
 
 ![Lesson mode](docs/images/lesson.png)
 

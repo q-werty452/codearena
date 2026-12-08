@@ -6,7 +6,7 @@
 
 Бесплатно и с открытым кодом. Ученикам не нужны аккаунты — только код комнаты.
 
-Автор — Ахмед Кадыров, студент Колледжа информационных технологий.
+Автор — Ахмед Кадыров, студент Колледжа информационных технологий и бизнеса.
 
 ![Панель учителя: кто готов, кто пишет, кто не понял, прогресс каждого](https://raw.githubusercontent.com/q-werty452/codearena/main/docs/images/lesson.png)
 
@@ -166,7 +166,7 @@ or generated with your free Gemini key. Python tasks need Python 3, Dart tasks n
 
 ## Автор · Author
 
-**Ахмед Кадыров**, студент Колледжа информационных технологий · **Ahmed Kadyrov**, College of Information Technology student
+**Ахмед Кадыров**, студент Колледжа информационных технологий и бизнеса · **Ahmed Kadyrov**, College of Information Technology and Business student
 
 GitHub: [q-werty452](https://github.com/q-werty452) · MIT · [исходный код / source](https://github.com/q-werty452/codearena) ·
 [сообщить о проблеме / report a problem](https://github.com/q-werty452/codearena/issues)
